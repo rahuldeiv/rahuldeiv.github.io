@@ -1,29 +1,66 @@
-// Fit the 1440 × 900 desktop reference using the limiting viewport dimension.
-// Taller screens gain breathing room; wider screens retain the same proportions.
-const desktopViewport = window.matchMedia('(min-width: 701px)');
-function fitDesktopComposition() {
-  const scale = desktopViewport.matches
-    ? 1.1 * Math.min(window.innerWidth / 1440, window.innerHeight / 900)
-    : 1.1;
-  document.documentElement.style.setProperty('--page-scale', scale);
-}
-fitDesktopComposition();
-window.addEventListener('resize', fitDesktopComposition, { passive: true });
-desktopViewport.addEventListener('change', fitDesktopComposition);
+const folder = document.querySelector('button');
+const files = document.querySelector('#files');
+const links = [...files.querySelectorAll('a')];
+const pages = [...document.querySelectorAll('section')];
+const frame = document.querySelector('main');
+const paper = document.querySelector('.paper');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let transition;
 
-// Reserve room for both navigation bars, including any wrapped links.
-const measuredBars = new Map([
-  [document.querySelector('.site-header'), '--header-height'],
-  [document.querySelector('.section-index'), '--section-index-height'],
-]);
-if ('ResizeObserver' in window) {
-  const observer = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight;
-      document.documentElement.style.setProperty(measuredBars.get(entry.target), `${height}px`);
-    }
-  });
-  for (const element of measuredBars.keys()) {
-    if (element) observer.observe(element);
-  }
+function toggleFiles(open) {
+  folder.setAttribute('aria-expanded', String(open));
+  files.hidden = !open;
 }
+
+folder.addEventListener('click', () => toggleFiles(files.hidden));
+document.addEventListener('click', event => {
+  if (!event.target.closest('nav')) toggleFiles(false);
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  toggleFiles(false);
+  folder.focus({ preventScroll: true });
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+  showPage();
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !files.hidden) {
+    toggleFiles(false);
+    folder.focus();
+  }
+});
+
+async function showPage(animate = true) {
+  const page = pages.find(item => '#' + item.id === location.hash) || pages[0];
+  transition?.cancel();
+  if (!page.hidden && animate) return;
+
+  // Move the window's center to the folder, even when the desktop is stacked.
+  const box = frame.getBoundingClientRect();
+  const icon = folder.querySelector('svg').getBoundingClientRect();
+  const x = icon.left + icon.width / 2 - box.left - box.width / 2;
+  const y = icon.top + icon.height * .65 - box.top - box.height / 2;
+  const open = { transform: 'none', opacity: 1 };
+  const filed = { transform: `translate(${x}px, ${y}px) scale(.05)`, opacity: 0 };
+  const motion = animate && !reducedMotion.matches;
+
+  if (motion) {
+    transition = frame.animate([open, filed], { duration: 360, easing: 'ease-in', fill: 'forwards' });
+    // Another selection can cancel the outgoing animation.
+    if (!await transition.finished.catch(() => null)) return;
+    transition.cancel();
+  }
+
+  for (const item of pages) item.hidden = item !== page;
+  for (const link of links) {
+    if (link.hash === '#' + page.id) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  paper.scrollTop = 0;
+  document.title = (page.querySelector('h2')?.textContent || 'Home') + ' — Rahul Deivasigamani';
+  if (motion) transition = frame.animate([filed, open], { duration: 430, easing: 'ease-out' });
+}
+
+window.addEventListener('popstate', () => showPage());
+showPage(false);
