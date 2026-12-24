@@ -6,8 +6,28 @@ const frame = document.querySelector('main');
 const paper = document.querySelector('.paper');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let transition;
+let folderOpened = false;
+let hint;
+
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (folderOpened || reducedMotion.matches || folder.matches(':hover')) return;
+    hint = folder.querySelector('svg').animate([
+      { transform: 'none' },
+      { transform: 'translateY(-5%) rotate(-6deg)' },
+      { transform: 'translateY(-4%) rotate(5deg)' },
+      { transform: 'translateY(-2%) rotate(-3deg)' },
+      { transform: 'rotate(2deg)' },
+      { transform: 'none' },
+    ], { duration: 750, easing: 'ease-in-out' });
+  }, 5000);
+});
 
 function toggleFiles(open) {
+  if (open) {
+    folderOpened = true;
+    hint?.cancel();
+  }
   folder.setAttribute('aria-expanded', String(open));
   files.hidden = !open;
 }
